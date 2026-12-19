@@ -1,0 +1,36 @@
+// One funded agreement at a time. The host authenticates the role.
+// 1 = fund (buyer), 2 = release (buyer), 3 = refund (seller).
+#[total]
+pub fn step(
+    buyer: u64, seller: u64, held: u64, deal: u64, last: u64,
+    id: u64, kind: u64, actor: u64, reference: u64, amount: u64,
+) -> (u64, u64, u64, u64, u64, u64)
+    ensures { result.0 + result.1 + result.2 ≡ buyer + seller + held }
+    ensures monotone { last ≤ result.4 }
+    ensures replay { id ≤ last → result.5 ≡ 0 }
+    ensures atomic { result.5 ≡ 0 → (result.0 ≡ buyer) × (result.1 ≡ seller) × (result.2 ≡ held) × (result.3 ≡ deal) × (result.4 ≡ last) }
+    ensures commit { result.5 ≡ 1 → result.4 ≡ id }
+    ensures status { result.5 ≤ 1 }
+    ensures funded { result.5 ≡ 1 → kind ≡ 1 → (result.2 ≡ amount) × (result.3 ≡ id) × (result.0 + amount ≡ buyer) × (actor ≡ 1) }
+    ensures release { result.5 ≡ 1 → kind ≡ 2 → (result.1 ≡ seller + held) × (result.2 ≡ 0) × (reference ≡ deal) × (actor ≡ 1) }
+    ensures refund { result.5 ≡ 1 → kind ≡ 3 → (result.0 ≡ buyer + held) × (result.2 ≡ 0) × (reference ≡ deal) × (actor ≡ 2) }
+{
+    let reject = (buyer, seller, held, deal, last, 0);
+    if id <= last || deal > last || (deal == 0) != (held == 0) {
+        return reject;
+    }
+    if kind == 1 && actor == 1 && held == 0 && reference == 0 && amount > 0 {
+        if buyer >= amount && seller <= u64::MAX - amount {
+            return (buyer - amount, seller, amount, id, id, 1);
+        }
+    }
+    if deal != 0 && reference == deal && amount == 0 {
+        if kind == 2 && actor == 1 && seller <= u64::MAX - held {
+            return (buyer, seller + held, 0, 0, id, 1);
+        }
+        if kind == 3 && actor == 2 && buyer <= u64::MAX - held {
+            return (buyer + held, seller, 0, 0, id, 1);
+        }
+    }
+    reject
+}
